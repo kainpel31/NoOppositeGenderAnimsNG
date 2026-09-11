@@ -34,7 +34,7 @@ namespace {
                 RE::TESDataHandler* handler = RE::TESDataHandler::GetSingleton();
                 auto& npcs = handler->GetFormArray<RE::TESNPC>();
                 for (RE::TESNPC* npc : npcs) {
-                    npc->actorData.actorBaseFlags.reset(RE::ACTOR_BASE_DATA::Flag::kOppositeGenderanims);
+                    npc->actorData.actorBaseFlags.reset(RE::ACTOR_BASE_DATA::Flag::kOppositeGenderAnims);
                 }
 
                 RE::TESRace* NordRace = handler->LookupForm<RE::TESRace>(0x013746, "Skyrim.esm");
