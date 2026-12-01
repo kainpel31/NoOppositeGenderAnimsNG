@@ -41,7 +41,7 @@ jobs:
       - name: Install vcpkg dependencies
         run: |
           pushd /tmp/CommonLibSSE-NG
-          ./scripts/vcpkg_install.bat x64
+          scripts\vcpkg_install.bat x64
           popd
 
       - name: Configure CMake preset
