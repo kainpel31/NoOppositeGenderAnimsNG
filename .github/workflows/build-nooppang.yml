@@ -9,7 +9,7 @@ on:
 
 env:
   COMMONLIB_SSE_FOLDER: ${{ github.workspace }}\CommonLibSSE-NG
-  VCPKG_ROOT: ${{ github.workspace }}\vcpkg
+  VCPKG_ROOT: ${{ runner.temp }}\vcpkg
 
 jobs:
   build:
@@ -34,6 +34,9 @@ jobs:
         shell: pwsh
         run: |
           # Do not use --depth 1: vcpkg.json pins a historical builtin-baseline commit.
+          if (Test-Path "${{ env.VCPKG_ROOT }}") {
+            Remove-Item "${{ env.VCPKG_ROOT }}" -Recurse -Force
+          }
           git clone https://github.com/microsoft/vcpkg.git "${{ env.VCPKG_ROOT }}"
           & "${{ env.VCPKG_ROOT }}\bootstrap-vcpkg.bat" -disableMetrics
           if ($LASTEXITCODE -ne 0) {
@@ -79,7 +82,7 @@ jobs:
       - name: Upload plugin artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: nooppang-se-ae-vr-release
+          name: noopapang-se-ae-vr-release
           if-no-files-found: error
           path: |
             build/release/**/*.dll
