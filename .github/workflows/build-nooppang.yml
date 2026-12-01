@@ -1,0 +1,67 @@
+name: Build NoOppositeGenderAnimsNG
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+  workflow_dispatch:
+
+env:
+  # CommonLibSSE-NG will be cloned and its path set below
+  COMMONLIB_SSE_FOLDER: /tmp/CommonLibSSE-NG
+
+jobs:
+  build:
+    runs-on: windows-latest
+    strategy:
+      matrix:
+        preset: [se, ae, vr, flatrim, all]
+
+    steps:
+      - name: Install Visual Studio Build Tools
+        uses: microsoft/setup-msbuild@v2
+        with:
+          vs_version: 17.0
+          preview: false
+
+      - name: Clone CommonLibSSE-NG
+        run: |
+          git clone https://github.com/alandtse/CommonLibSSE-NG.git /tmp/CommonLibSSE-NG
+          cd /tmp/CommonLibSSE-NG
+          git checkout ng
+
+      - name: Set up CommonLibSSE-NG environment
+        run: |
+          echo "COMMONLIB_SSE_FOLDER=/tmp/CommonLibSSE-NG" >> $GITHUB_ENV
+
+      - name: Checkout NoOppositeGenderAnimsNG
+        uses: actions/checkout@v4
+
+      - name: Install vcpkg dependencies
+        run: |
+          pushd /tmp/CommonLibSSE-NG
+          ./scripts/vcpkg_install.bat x64
+          popd
+
+      - name: Configure CMake preset
+        run: |
+          cmake --preset build-${{ matrix.preset }} -DCOMMONLIB_SSE_FOLDER=$ENV{COMMONLIB_SSE_FOLDER}
+
+      - name: Build with CMake
+        run: |
+          cmake --build --preset build-${{ matrix.preset }} --config Release
+
+      - name: Copy output to SKSE/Plugins
+        if: success()
+        run: |
+          mkdir -p "%USERPROFILE%\games\Skyrim Special Edition\Data\SKSE\Plugins"
+          copy /y "$env:GITHUB_WORKSPACE\build\${{ matrix.preset }}\NoOppositeGenderAnimsNG.dll" "%USERPROFILE%\games\Skyrim Special Edition\Data\SKSE\Plugins\"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: nooppang-${{ matrix.preset }}-build
+          path: |
+            build/**/*.dll
+            build/**/*.pdb
