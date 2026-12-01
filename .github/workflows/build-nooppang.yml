@@ -37,12 +37,15 @@ jobs:
       - name: Clone CommonLibSSE-NG
         shell: pwsh
         run: |
-          git clone --depth 1 --branch ng https://github.com/alandtse/CommonLibSSE-NG.git "${{ env.COMMONLIB_SSE_FOLDER }}"
+          git clone --depth 1 --branch ng `
+            https://github.com/alandtse/CommonLibSSE-NG.git `
+            "${{ env.COMMONLIB_SSE_FOLDER }}"
 
       - name: Configure CMake
         shell: pwsh
         run: |
-          cmake --preset release "-DCOMMONLIB_SSE_FOLDER=${{ env.COMMONLIB_SSE_FOLDER }}"
+          cmake --preset release `
+            "-DCOMMONLIB_SSE_FOLDER=${{ env.COMMONLIB_SSE_FOLDER }}"
 
       - name: Build with CMake
         shell: pwsh
@@ -60,7 +63,7 @@ jobs:
             Select-Object -First 1
 
           if (-not $dll) {
-            throw "NoOppositeGenderAnimsNG.dll not found under build/."
+            throw "NoOppositeGenderAnimsNG.dll not found under build/"
           }
 
           "dll_path=$($dll.FullName)" >> $env:GITHUB_OUTPUT
