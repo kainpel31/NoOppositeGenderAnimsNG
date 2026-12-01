@@ -9,51 +9,45 @@ on:
 
 env:
   COMMONLIB_SSE_FOLDER: ${{ github.workspace }}\CommonLibSSE-NG
+  VCPKG_ROOT: ${{ github.workspace }}\vcpkg
 
 jobs:
   build:
     runs-on: windows-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        preset: [se, ae, vr, flatrim, all]
 
     steps:
       - name: Checkout NoOppositeGenderAnimsNG
         uses: actions/checkout@v4
 
-      - name: Install Visual Studio Build Tools
+      - name: Setup MSVC
         uses: microsoft/setup-msbuild@v2
         with:
           vs_version: 17.0
           preview: false
 
+      - name: Setup CMake and Ninja
+        uses: lukka/get-cmake@v4
+
+      - name: Setup vcpkg
+        shell: pwsh
+        run: |
+          git clone --depth 1 https://github.com/microsoft/vcpkg.git "${{ env.VCPKG_ROOT }}"
+          & "${{ env.VCPKG_ROOT }}\bootstrap-vcpkg.bat" -disableMetrics
+
       - name: Clone CommonLibSSE-NG
         shell: pwsh
         run: |
-          git clone https://github.com/alandtse/CommonLibSSE-NG.git `
-            "${{ env.COMMONLIB_SSE_FOLDER }}"
-          Push-Location "${{ env.COMMONLIB_SSE_FOLDER }}"
-          git checkout ng
-          Pop-Location
+          git clone --depth 1 --branch ng https://github.com/alandtse/CommonLibSSE-NG.git "${{ env.COMMONLIB_SSE_FOLDER }}"
 
-      - name: Install vcpkg dependencies
+      - name: Configure CMake
         shell: pwsh
         run: |
-          Push-Location "${{ env.COMMONLIB_SSE_FOLDER }}"
-          & ".\scripts\vcpkg_install.bat" x64
-          Pop-Location
-
-      - name: Configure CMake preset
-        shell: pwsh
-        run: |
-          cmake --preset "build-${{ matrix.preset }}" `
-            "-DCOMMONLIB_SSE_FOLDER=${{ env.COMMONLIB_SSE_FOLDER }}"
+          cmake --preset release "-DCOMMONLIB_SSE_FOLDER=${{ env.COMMONLIB_SSE_FOLDER }}"
 
       - name: Build with CMake
         shell: pwsh
         run: |
-          cmake --build --preset "build-${{ matrix.preset }}" --config Release
+          cmake --build --preset release
 
       - name: Find build output
         id: find-dll
@@ -66,27 +60,15 @@ jobs:
             Select-Object -First 1
 
           if (-not $dll) {
-            throw "NoOppositeGenderAnimsNG.dll tidak ditemukan."
+            throw "NoOppositeGenderAnimsNG.dll not found under build/."
           }
 
           "dll_path=$($dll.FullName)" >> $env:GITHUB_OUTPUT
 
-      - name: Copy output to SKSE/Plugins
-        shell: pwsh
-        run: |
-          $destination = Join-Path `
-            $env:USERPROFILE `
-            "games\Skyrim Special Edition\Data\SKSE\Plugins"
-
-          New-Item -ItemType Directory -Force -Path $destination | Out-Null
-          Copy-Item "${{ steps.find-dll.outputs.dll_path }}" `
-            -Destination $destination `
-            -Force
-
-      - name: Upload artifact
+      - name: Upload DLL and PDB
         uses: actions/upload-artifact@v4
         with:
-          name: nooppang-${{ matrix.preset }}-build
+          name: nooppang-release-build
           if-no-files-found: error
           path: |
             build/**/*.dll
