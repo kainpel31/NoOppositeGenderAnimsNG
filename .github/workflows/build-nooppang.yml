@@ -8,17 +8,20 @@ on:
   workflow_dispatch:
 
 env:
-  # CommonLibSSE-NG will be cloned and its path set below
-  COMMONLIB_SSE_FOLDER: /tmp/CommonLibSSE-NG
+  COMMONLIB_SSE_FOLDER: ${{ github.workspace }}\CommonLibSSE-NG
 
 jobs:
   build:
     runs-on: windows-latest
     strategy:
+      fail-fast: false
       matrix:
         preset: [se, ae, vr, flatrim, all]
 
     steps:
+      - name: Checkout NoOppositeGenderAnimsNG
+        uses: actions/checkout@v4
+
       - name: Install Visual Studio Build Tools
         uses: microsoft/setup-msbuild@v2
         with:
@@ -26,42 +29,65 @@ jobs:
           preview: false
 
       - name: Clone CommonLibSSE-NG
+        shell: pwsh
         run: |
-          git clone https://github.com/alandtse/CommonLibSSE-NG.git /tmp/CommonLibSSE-NG
-          cd /tmp/CommonLibSSE-NG
+          git clone https://github.com/alandtse/CommonLibSSE-NG.git `
+            "${{ env.COMMONLIB_SSE_FOLDER }}"
+          Push-Location "${{ env.COMMONLIB_SSE_FOLDER }}"
           git checkout ng
-
-      - name: Set up CommonLibSSE-NG environment
-        run: |
-          echo "COMMONLIB_SSE_FOLDER=/tmp/CommonLibSSE-NG" >> $GITHUB_ENV
-
-      - name: Checkout NoOppositeGenderAnimsNG
-        uses: actions/checkout@v4
+          Pop-Location
 
       - name: Install vcpkg dependencies
+        shell: pwsh
         run: |
-          pushd /tmp/CommonLibSSE-NG
-          scripts\vcpkg_install.bat x64
-          popd
+          Push-Location "${{ env.COMMONLIB_SSE_FOLDER }}"
+          & ".\scripts\vcpkg_install.bat" x64
+          Pop-Location
 
       - name: Configure CMake preset
+        shell: pwsh
         run: |
-          cmake --preset build-${{ matrix.preset }} -DCOMMONLIB_SSE_FOLDER=$ENV{COMMONLIB_SSE_FOLDER}
+          cmake --preset "build-${{ matrix.preset }}" `
+            "-DCOMMONLIB_SSE_FOLDER=${{ env.COMMONLIB_SSE_FOLDER }}"
 
       - name: Build with CMake
+        shell: pwsh
         run: |
-          cmake --build --preset build-${{ matrix.preset }} --config Release
+          cmake --build --preset "build-${{ matrix.preset }}" --config Release
+
+      - name: Find build output
+        id: find-dll
+        shell: pwsh
+        run: |
+          $dll = Get-ChildItem "${{ github.workspace }}\build" `
+            -Filter "NoOppositeGenderAnimsNG.dll" `
+            -Recurse |
+            Sort-Object FullName |
+            Select-Object -First 1
+
+          if (-not $dll) {
+            throw "NoOppositeGenderAnimsNG.dll tidak ditemukan."
+          }
+
+          "dll_path=$($dll.FullName)" >> $env:GITHUB_OUTPUT
 
       - name: Copy output to SKSE/Plugins
-        if: success()
+        shell: pwsh
         run: |
-          mkdir -p "%USERPROFILE%\games\Skyrim Special Edition\Data\SKSE\Plugins"
-          copy /y "$env:GITHUB_WORKSPACE\build\${{ matrix.preset }}\NoOppositeGenderAnimsNG.dll" "%USERPROFILE%\games\Skyrim Special Edition\Data\SKSE\Plugins\"
+          $destination = Join-Path `
+            $env:USERPROFILE `
+            "games\Skyrim Special Edition\Data\SKSE\Plugins"
+
+          New-Item -ItemType Directory -Force -Path $destination | Out-Null
+          Copy-Item "${{ steps.find-dll.outputs.dll_path }}" `
+            -Destination $destination `
+            -Force
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: nooppang-${{ matrix.preset }}-build
+          if-no-files-found: error
           path: |
             build/**/*.dll
             build/**/*.pdb
