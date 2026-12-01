@@ -13,24 +13,32 @@ env:
 
 jobs:
   build:
+    name: Build Skyrim SE, AE, and VR plugin
     runs-on: windows-latest
+    timeout-minutes: 90
 
     steps:
-      - name: Checkout
+      - name: Checkout plugin source
         uses: actions/checkout@v4
 
-      - name: Setup MSVC
-        uses: microsoft/setup-msbuild@v2
+      - name: Setup MSVC developer environment
+        uses: ilammy/msvc-dev-cmd@v1
         with:
-          vs_version: 17.0
-          preview: false
+          arch: x64
 
-      - name: Setup vcpkg
+      - name: Install Ninja
+        shell: pwsh
+        run: choco install ninja --yes --no-progress
+
+      - name: Clone vcpkg with manifest baseline history
         shell: pwsh
         run: |
-          git clone --depth 1 https://github.com/microsoft/vcpkg.git "${{ env.VCPKG_ROOT }}"
+          # Do not use --depth 1: vcpkg.json pins a historical builtin-baseline commit.
+          git clone https://github.com/microsoft/vcpkg.git "${{ env.VCPKG_ROOT }}"
           & "${{ env.VCPKG_ROOT }}\bootstrap-vcpkg.bat" -disableMetrics
-          "VCPKG_ROOT=${{ env.VCPKG_ROOT }}" >> $env:GITHUB_ENV
+          if ($LASTEXITCODE -ne 0) {
+            throw "vcpkg bootstrap failed with exit code $LASTEXITCODE"
+          }
 
       - name: Clone CommonLibSSE-NG
         shell: pwsh
@@ -38,23 +46,41 @@ jobs:
           git clone --depth 1 --branch ng `
             https://github.com/alandtse/CommonLibSSE-NG.git `
             "${{ env.COMMONLIB_SSE_FOLDER }}"
+          if ($LASTEXITCODE -ne 0) {
+            throw "Cloning CommonLibSSE-NG branch ng failed with exit code $LASTEXITCODE"
+          }
 
-      - name: Configure
+      - name: Configure multi-runtime plugin
         shell: pwsh
         run: |
-          cmake --preset release `
-            "-DCOMMONLIB_SSE_FOLDER=${{ env.COMMONLIB_SSE_FOLDER }}"
+          cmake --preset release
+          if ($LASTEXITCODE -ne 0) {
+            throw "CMake configure failed with exit code $LASTEXITCODE"
+          }
 
-      - name: Build
+      - name: Build plugin
         shell: pwsh
         run: |
-          cmake --build --preset release
+          cmake --build build/release --parallel 2
+          if ($LASTEXITCODE -ne 0) {
+            throw "CMake build failed with exit code $LASTEXITCODE"
+          }
 
-      - name: Upload artifacts
+      - name: Verify build artifacts
+        shell: pwsh
+        run: |
+          $dlls = @(Get-ChildItem "${{ github.workspace }}\build\release" `
+            -Filter "NoOppositeGenderAnims.dll" -Recurse -ErrorAction SilentlyContinue)
+
+          if ($dlls.Count -eq 0) {
+            throw "NoOppositeGenderAnims.dll was not produced under build/release."
+          }
+
+      - name: Upload plugin artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: nooppang-release-build
+          name: nooppang-se-ae-vr-release
           if-no-files-found: error
           path: |
-            build/**/*.dll
-            build/**/*.pdb
+            build/release/**/*.dll
+            build/release/**/*.pdb
