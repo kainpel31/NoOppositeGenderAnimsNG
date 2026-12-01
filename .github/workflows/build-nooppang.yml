@@ -16,7 +16,7 @@ jobs:
     runs-on: windows-latest
 
     steps:
-      - name: Checkout NoOppositeGenderAnimsNG
+      - name: Checkout
         uses: actions/checkout@v4
 
       - name: Setup MSVC
@@ -25,14 +25,12 @@ jobs:
           vs_version: 17.0
           preview: false
 
-      - name: Setup CMake and Ninja
-        uses: lukka/get-cmake@v4
-
       - name: Setup vcpkg
         shell: pwsh
         run: |
           git clone --depth 1 https://github.com/microsoft/vcpkg.git "${{ env.VCPKG_ROOT }}"
           & "${{ env.VCPKG_ROOT }}\bootstrap-vcpkg.bat" -disableMetrics
+          "VCPKG_ROOT=${{ env.VCPKG_ROOT }}" >> $env:GITHUB_ENV
 
       - name: Clone CommonLibSSE-NG
         shell: pwsh
@@ -41,34 +39,18 @@ jobs:
             https://github.com/alandtse/CommonLibSSE-NG.git `
             "${{ env.COMMONLIB_SSE_FOLDER }}"
 
-      - name: Configure CMake
+      - name: Configure
         shell: pwsh
         run: |
           cmake --preset release `
             "-DCOMMONLIB_SSE_FOLDER=${{ env.COMMONLIB_SSE_FOLDER }}"
 
-      - name: Build with CMake
+      - name: Build
         shell: pwsh
         run: |
           cmake --build --preset release
 
-      - name: Find build output
-        id: find-dll
-        shell: pwsh
-        run: |
-          $dll = Get-ChildItem "${{ github.workspace }}\build" `
-            -Filter "NoOppositeGenderAnimsNG.dll" `
-            -Recurse |
-            Sort-Object FullName |
-            Select-Object -First 1
-
-          if (-not $dll) {
-            throw "NoOppositeGenderAnimsNG.dll not found under build/"
-          }
-
-          "dll_path=$($dll.FullName)" >> $env:GITHUB_OUTPUT
-
-      - name: Upload DLL and PDB
+      - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
           name: nooppang-release-build
